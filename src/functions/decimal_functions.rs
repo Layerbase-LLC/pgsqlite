@@ -111,7 +111,7 @@ pub fn register_decimal_functions(conn: &Connection) -> Result<()> {
 
 // Storage functions
 
-fn decimal_from_text(ctx: &Context<'_>) -> Result<Option<Vec<u8>>> {
+fn decimal_from_text(ctx: &mut Context<'_>) -> Result<Option<Vec<u8>>> {
     match ctx.get_raw(0) {
         rusqlite::types::ValueRef::Null => Ok(None),
         rusqlite::types::ValueRef::Text(s) => {
@@ -168,7 +168,7 @@ fn decimal_from_text(ctx: &Context<'_>) -> Result<Option<Vec<u8>>> {
     }
 }
 
-fn decimal_to_text(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_to_text(ctx: &mut Context<'_>) -> Result<Option<String>> {
     match ctx.get_raw(0) {
         rusqlite::types::ValueRef::Null => Ok(None),
         rusqlite::types::ValueRef::Blob(bytes) => {
@@ -231,7 +231,7 @@ fn get_decimal(ctx: &Context<'_>, idx: usize) -> Result<Option<Decimal>> {
 
 // Arithmetic functions
 
-fn decimal_add(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_add(ctx: &mut Context<'_>) -> Result<Option<String>> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => {
             let result = a + b;
@@ -241,7 +241,7 @@ fn decimal_add(ctx: &Context<'_>) -> Result<Option<String>> {
     }
 }
 
-fn decimal_sub(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_sub(ctx: &mut Context<'_>) -> Result<Option<String>> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => {
             let result = a - b;
@@ -251,7 +251,7 @@ fn decimal_sub(ctx: &Context<'_>) -> Result<Option<String>> {
     }
 }
 
-fn decimal_mul(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_mul(ctx: &mut Context<'_>) -> Result<Option<String>> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => {
             let result = a * b;
@@ -261,7 +261,7 @@ fn decimal_mul(ctx: &Context<'_>) -> Result<Option<String>> {
     }
 }
 
-fn decimal_div(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_div(ctx: &mut Context<'_>) -> Result<Option<String>> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => {
             if b.is_zero() {
@@ -277,7 +277,7 @@ fn decimal_div(ctx: &Context<'_>) -> Result<Option<String>> {
 
 // Comparison functions
 
-fn decimal_eq(ctx: &Context<'_>) -> Result<bool> {
+fn decimal_eq(ctx: &mut Context<'_>) -> Result<bool> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => Ok(a == b),
         (None, None) => Ok(true),
@@ -285,14 +285,14 @@ fn decimal_eq(ctx: &Context<'_>) -> Result<bool> {
     }
 }
 
-fn decimal_lt(ctx: &Context<'_>) -> Result<bool> {
+fn decimal_lt(ctx: &mut Context<'_>) -> Result<bool> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => Ok(a < b),
         _ => Ok(false)
     }
 }
 
-fn decimal_gt(ctx: &Context<'_>) -> Result<bool> {
+fn decimal_gt(ctx: &mut Context<'_>) -> Result<bool> {
     match (get_decimal(ctx, 0)?, get_decimal(ctx, 1)?) {
         (Some(a), Some(b)) => Ok(a > b),
         _ => Ok(false)
@@ -300,7 +300,7 @@ fn decimal_gt(ctx: &Context<'_>) -> Result<bool> {
 }
 
 // Formatting function for NUMERIC type
-fn numeric_format(ctx: &Context<'_>) -> Result<Option<String>> {
+fn numeric_format(ctx: &mut Context<'_>) -> Result<Option<String>> {
     // Get the value to format
     let value = match ctx.get_raw(0) {
         rusqlite::types::ValueRef::Null => return Ok(None),
@@ -376,7 +376,7 @@ fn numeric_format(ctx: &Context<'_>) -> Result<Option<String>> {
 }
 
 /// numeric_cast function that validates and formats numeric values with constraints
-fn numeric_cast(ctx: &Context<'_>) -> Result<Option<String>> {
+fn numeric_cast(ctx: &mut Context<'_>) -> Result<Option<String>> {
     let value = match ctx.get_raw(0) {
         rusqlite::types::ValueRef::Null => return Ok(None),
         rusqlite::types::ValueRef::Text(s) => {
@@ -410,7 +410,7 @@ fn numeric_cast(ctx: &Context<'_>) -> Result<Option<String>> {
 }
 
 /// decimal_round function that rounds a decimal value to specified decimal places
-fn decimal_round(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_round(ctx: &mut Context<'_>) -> Result<Option<String>> {
     let decimal_opt = get_decimal(ctx, 0)?;
     let scale = ctx.get::<i32>(1)?;
     
@@ -424,7 +424,7 @@ fn decimal_round(ctx: &Context<'_>) -> Result<Option<String>> {
 }
 
 /// decimal_abs function that returns the absolute value of a decimal
-fn decimal_abs(ctx: &Context<'_>) -> Result<Option<String>> {
+fn decimal_abs(ctx: &mut Context<'_>) -> Result<Option<String>> {
     let decimal_opt = get_decimal(ctx, 0)?;
     
     match decimal_opt {
