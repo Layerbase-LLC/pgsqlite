@@ -70,7 +70,6 @@ impl ReadOnlyDbHandler {
         // Execute query using rusqlite
         let mut stmt = conn.prepare(sql)?;
         let column_names: Vec<String> = stmt.column_names()
-            .iter()
             .map(|s| s.to_string())
             .collect();
 
@@ -118,7 +117,6 @@ impl ReadOnlyDbHandler {
         
         let mut stmt = conn.prepare(sql)?;
         let column_names: Vec<String> = stmt.column_names()
-            .iter()
             .map(|s| s.to_string())
             .collect();
 
