@@ -64,7 +64,8 @@ impl SqlInjectionDetector {
             Ok(stmts) => stmts,
             Err(parse_error) => {
                 // If parsing fails, apply basic pattern-based analysis as fallback
-                warn!("SQL parsing failed, falling back to pattern analysis: {}", parse_error);
+                warn!("SQL parsing failed, falling back to pattern analysis (details at debug level)");
+                tracing::debug!("SQL parsing failed, falling back to pattern analysis: {}", parse_error);
                 return self.fallback_pattern_analysis(query);
             }
         };

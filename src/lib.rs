@@ -80,6 +80,121 @@ impl PgSqliteError {
             },
         }
     }
+
+    /// A description of this error that is safe for the server log.
+    ///
+    /// The full `Display` text can carry the client's statement (rusqlite's
+    /// `SqlInputError` prints `<msg> in <sql> at offset N`), literals quoted
+    /// in a SQLite message, or row values in conversion errors. The log keeps
+    /// the error kind, the SQLSTATE, SQLite's code and message with quoted
+    /// text masked, and the offset; never the statement or values. The
+    /// client still receives the full message in its ErrorResponse.
+    pub fn log_safe(&self) -> String {
+        let code = self.pg_error_code();
+        match self {
+            PgSqliteError::Sqlite(e) => format!("{} (SQLSTATE {code})", sqlite_error_log_safe(e)),
+            PgSqliteError::Io(e) => format!("IO error: {e} (SQLSTATE {code})"),
+            PgSqliteError::AuthenticationFailed => format!("Authentication failed (SQLSTATE {code})"),
+            PgSqliteError::Protocol(_) => format!("Protocol error (SQLSTATE {code})"),
+            PgSqliteError::SqlParse(_) => format!("SQL parse error (SQLSTATE {code})"),
+            PgSqliteError::TypeConversion(_) => format!("Type conversion error (SQLSTATE {code})"),
+            PgSqliteError::NotSupported(_) => format!("Feature not supported (SQLSTATE {code})"),
+            PgSqliteError::InvalidParameter(_) => format!("Invalid parameter (SQLSTATE {code})"),
+            PgSqliteError::Validation(_) => format!("Validation error (SQLSTATE {code})"),
+        }
+    }
+}
+
+/// Log-safe description of a rusqlite error: the SQLite error code, the
+/// message with quoted text masked, and the offset of a bad token, but never
+/// the SQL text that `SqlInputError` carries.
+pub fn sqlite_error_log_safe(e: &rusqlite::Error) -> String {
+    match e {
+        rusqlite::Error::SqlInputError { error, msg, offset, .. } => format!(
+            "SQLite error {:?} (extended code {}): {} at offset {offset}",
+            error.code,
+            error.extended_code,
+            mask_quoted(msg)
+        ),
+        rusqlite::Error::SqliteFailure(error, msg) => match msg {
+            Some(msg) => format!(
+                "SQLite error {:?} (extended code {}): {}",
+                error.code,
+                error.extended_code,
+                mask_quoted(msg)
+            ),
+            None => format!("SQLite error {:?} (extended code {})", error.code, error.extended_code),
+        },
+        _ => "SQLite error (details at debug level)".to_string(),
+    }
+}
+
+/// Replace the contents of every single- or double-quoted span with `?`.
+/// SQLite quotes the offending token (`near "...": syntax error`), which can
+/// be a string literal from the statement.
+pub fn mask_quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut open: Option<char> = None;
+    for c in text.chars() {
+        match open {
+            Some(q) if c == q => {
+                out.push('?');
+                out.push(c);
+                open = None;
+            }
+            Some(_) => {}
+            None => {
+                out.push(c);
+                if c == '\'' || c == '"' {
+                    open = Some(c);
+                }
+            }
+        }
+    }
+    if open.is_some() {
+        out.push('?');
+    }
+    out
+}
+
+/// Log-safe description of an error that reached a connection handler.
+/// Errors raised from query handling arrive as `PgSqliteError` (or a bare
+/// rusqlite error) and are reduced by `log_safe`.
+pub fn anyhow_error_log_safe(e: &anyhow::Error) -> String {
+    if let Some(pe) = e.downcast_ref::<PgSqliteError>() {
+        return pe.log_safe();
+    }
+    if let Some(re) = e.downcast_ref::<rusqlite::Error>() {
+        return sqlite_error_log_safe(re);
+    }
+    // Everything else is an io::Error, a TLS error or a fixed message built
+    // in main.rs; none of them carries statement text.
+    e.to_string()
+}
+
+#[cfg(test)]
+mod log_safe_tests {
+    use super::*;
+
+    #[test]
+    fn mask_quoted_hides_literals() {
+        assert_eq!(mask_quoted(r#"near "'secret'": syntax error"#), r#"near "?": syntax error"#);
+        assert_eq!(mask_quoted("no such table: t"), "no such table: t");
+        assert_eq!(mask_quoted("unterminated 'abc"), "unterminated '?");
+    }
+
+    #[test]
+    fn sql_input_error_drops_statement_text() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let err = conn
+            .prepare("SELECT 'c977-marker-value' FROM missing_table WHERE")
+            .unwrap_err();
+        let full = PgSqliteError::Sqlite(err);
+        let safe = full.log_safe();
+        assert!(!safe.contains("c977-marker-value"), "{safe}");
+        assert!(!safe.contains("SELECT"), "{safe}");
+        assert!(safe.contains("SQLSTATE"), "{safe}");
+    }
 }
 
 // Test helper to expose connection handler
@@ -187,11 +302,11 @@ pub async fn handle_test_connection_with_pool(
         while let Some(msg) = framed.next().await {
             let message = msg?;
             debug!("Received message: {:?}", message);
-            println!("HANDLE_CONNECTION: Received message: {:?}", message);
+            tracing::debug!("HANDLE_CONNECTION: Received message: {:?}", message);
             match message {
                 FrontendMessage::Query(sql) => {
                     info!("Received Query (simple protocol): {}", sql);
-                    println!("HANDLE_CONNECTION: About to call QueryExecutor::execute_query with: '{}'", sql);
+                    tracing::debug!("HANDLE_CONNECTION: About to call QueryExecutor::execute_query with: '{}'", sql);
                     // Execute the query with optional query routing
                     match QueryExecutor::execute_query(&mut framed, &db_handler, &session, &sql, _query_router.as_ref()).await {
                         Ok(()) => {
@@ -247,7 +362,7 @@ pub async fn handle_test_connection_with_pool(
                     }
                 }
                 FrontendMessage::Execute { portal, max_rows } => {
-                    println!("HANDLE_CONNECTION: About to call ExtendedQueryHandler::handle_execute for portal: '{}'", portal);
+                    tracing::debug!("HANDLE_CONNECTION: About to call ExtendedQueryHandler::handle_execute for portal: '{}'", portal);
                     match ExtendedQueryHandler::handle_execute(&mut framed, &db_handler, &session, portal, max_rows).await {
                         Ok(()) => {},
                         Err(e) => {
@@ -298,7 +413,7 @@ pub async fn handle_test_connection_with_pool(
                 }
                 FrontendMessage::Terminate => break,
                 other => {
-                    eprintln!("Unhandled message: {other:?}");
+                    tracing::debug!("Unhandled message: {other:?}");
                     let err = ErrorResponse::new(
                         "ERROR".to_string(),
                         "0A000".to_string(),
