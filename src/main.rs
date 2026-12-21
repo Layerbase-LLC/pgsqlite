@@ -379,8 +379,9 @@ where
 
     // Create a connection for this session
     if let Err(e) = session.initialize_connection().await {
-        error!("Failed to create session connection: {}", e);
-        return Err(anyhow::anyhow!("Failed to create session connection: {}", e));
+        error!("Failed to create session connection: {}", e.log_safe());
+        debug!("Failed to create session connection: {}", e);
+        return Err(anyhow::anyhow!("Failed to create session connection: {}", e.log_safe()));
     }
     
     // Note: cleanup is now handled by SessionState Drop implementation

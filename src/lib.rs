@@ -84,11 +84,13 @@ impl PgSqliteError {
     /// A description of this error that is safe for the server log.
     ///
     /// The full `Display` text can carry the client's statement (rusqlite's
-    /// `SqlInputError` prints `<msg> in <sql> at offset N`), literals quoted
-    /// in a SQLite message, or row values in conversion errors. The log keeps
-    /// the error kind, the SQLSTATE, SQLite's code and message with quoted
-    /// text masked, and the offset; never the statement or values. The
-    /// client still receives the full message in its ErrorResponse.
+    /// `SqlInputError` prints `<msg> in <sql> at offset N`), a row value
+    /// (a trigger's `RAISE(ABORT, NEW.col)` becomes SQLite's message) or
+    /// literals in conversion errors. The log keeps only structured fields:
+    /// the error kind, the SQLSTATE, SQLite's primary and extended codes with
+    /// SQLite's fixed description of the code, and the token offset. The
+    /// client still receives the full message in its ErrorResponse, and the
+    /// full text is logged at debug.
     pub fn log_safe(&self) -> String {
         let code = self.pg_error_code();
         match self {
@@ -105,56 +107,27 @@ impl PgSqliteError {
     }
 }
 
-/// Log-safe description of a rusqlite error: the SQLite error code, the
-/// message with quoted text masked, and the offset of a bad token, but never
-/// the SQL text that `SqlInputError` carries.
+/// Log-safe description of a rusqlite error: SQLite's primary and extended
+/// codes, SQLite's fixed description of the extended code and the offset of a
+/// bad token. SQLite's free-form message is never included: it can be a row
+/// value (`RAISE(ABORT, NEW.col)`) or an unescaped token from the statement
+/// (`near ""value"": syntax error`), and `SqlInputError` also carries the SQL.
 pub fn sqlite_error_log_safe(e: &rusqlite::Error) -> String {
-    match e {
-        rusqlite::Error::SqlInputError { error, msg, offset, .. } => format!(
-            "SQLite error {:?} (extended code {}): {} at offset {offset}",
+    fn codes(error: &rusqlite::ffi::Error) -> String {
+        let extended = i32::from(error.extended_code);
+        format!(
+            "SQLite error {:?} (extended code {extended}: {})",
             error.code,
-            error.extended_code,
-            mask_quoted(msg)
-        ),
-        rusqlite::Error::SqliteFailure(error, msg) => match msg {
-            Some(msg) => format!(
-                "SQLite error {:?} (extended code {}): {}",
-                error.code,
-                error.extended_code,
-                mask_quoted(msg)
-            ),
-            None => format!("SQLite error {:?} (extended code {})", error.code, error.extended_code),
-        },
+            rusqlite::ffi::code_to_str(extended)
+        )
+    }
+    match e {
+        rusqlite::Error::SqlInputError { error, offset, .. } => {
+            format!("{} at offset {offset}", codes(error))
+        }
+        rusqlite::Error::SqliteFailure(error, _) => codes(error),
         _ => "SQLite error (details at debug level)".to_string(),
     }
-}
-
-/// Replace the contents of every single- or double-quoted span with `?`.
-/// SQLite quotes the offending token (`near "...": syntax error`), which can
-/// be a string literal from the statement.
-pub fn mask_quoted(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut open: Option<char> = None;
-    for c in text.chars() {
-        match open {
-            Some(q) if c == q => {
-                out.push('?');
-                out.push(c);
-                open = None;
-            }
-            Some(_) => {}
-            None => {
-                out.push(c);
-                if c == '\'' || c == '"' {
-                    open = Some(c);
-                }
-            }
-        }
-    }
-    if open.is_some() {
-        out.push('?');
-    }
-    out
 }
 
 /// Log-safe description of an error that reached a connection handler.
@@ -177,13 +150,6 @@ mod log_safe_tests {
     use super::*;
 
     #[test]
-    fn mask_quoted_hides_literals() {
-        assert_eq!(mask_quoted(r#"near "'secret'": syntax error"#), r#"near "?": syntax error"#);
-        assert_eq!(mask_quoted("no such table: t"), "no such table: t");
-        assert_eq!(mask_quoted("unterminated 'abc"), "unterminated '?");
-    }
-
-    #[test]
     fn sql_input_error_drops_statement_text() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         let err = conn
@@ -194,6 +160,38 @@ mod log_safe_tests {
         assert!(!safe.contains("c977-marker-value"), "{safe}");
         assert!(!safe.contains("SELECT"), "{safe}");
         assert!(safe.contains("SQLSTATE"), "{safe}");
+    }
+
+    #[test]
+    fn trigger_raise_value_stays_out_of_the_log() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t (v TEXT);
+             CREATE TRIGGER t_raise BEFORE INSERT ON t
+             BEGIN SELECT RAISE(ABORT, NEW.v); END;",
+        )
+        .unwrap();
+        let err = conn
+            .execute("INSERT INTO t (v) VALUES (?1)", ["c977-marker-value"])
+            .unwrap_err();
+        // SQLite returns the row value, unquoted, as the error message.
+        assert!(err.to_string().contains("c977-marker-value"), "{err}");
+        let safe = PgSqliteError::Sqlite(err).log_safe();
+        assert!(!safe.contains("c977-marker-value"), "{safe}");
+        assert!(safe.contains("SQLSTATE"), "{safe}");
+    }
+
+    #[test]
+    fn doubled_quote_token_stays_out_of_the_log() {
+        let err = rusqlite::Error::SqlInputError {
+            error: rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ERROR),
+            msg: r#"near ""c977-marker-value"": syntax error"#.to_string(),
+            sql: r#"SELECT ""c977-marker-value"""#.to_string(),
+            offset: 7,
+        };
+        let safe = PgSqliteError::Sqlite(err).log_safe();
+        assert!(!safe.contains("c977-marker-value"), "{safe}");
+        assert!(safe.contains("at offset 7"), "{safe}");
     }
 }
 
