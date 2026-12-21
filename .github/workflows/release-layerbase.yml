@@ -55,6 +55,20 @@ jobs:
       - name: Strip binary
         run: strip target/release/pgsqlite
 
+      - name: Report served SQLite version
+        # Starts the release binary and asks it which SQLite library it
+        # serves, so every release records the bundled SQLite in its log.
+        run: |
+          target/release/pgsqlite --port 15432 --in-memory > pgsqlite-smoke.log 2>&1 &
+          PGSQLITE_PID=$!
+          for _ in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 15432 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          PGSSLMODE=disable psql -h 127.0.0.1 -p 15432 -U postgres -d main -Atc 'SELECT sqlite_version(), sqlite_source_id()' | tee sqlite-version.txt
+          kill "$PGSQLITE_PID"
+          test -s sqlite-version.txt
+
       - name: Package tarball
         run: |
           cd target/release
