@@ -1411,7 +1411,7 @@ fn insert_json_value(json: &mut JsonValue, path: &[String], new_value: JsonValue
 }
 
 /// Get the type of a JSON value
-fn json_typeof(ctx: &rusqlite::functions::Context) -> Result<Option<String>> {
+fn json_typeof(ctx: &mut rusqlite::functions::Context) -> Result<Option<String>> {
     let value: String = ctx.get(0)?;
     match serde_json::from_str::<JsonValue>(&value) {
         Ok(JsonValue::Null) => Ok(Some("null".to_string())),

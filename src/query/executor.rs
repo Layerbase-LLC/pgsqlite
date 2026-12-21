@@ -190,7 +190,7 @@ impl QueryExecutor {
     where
         T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
     {
-        println!("EXECUTOR: execute_query called with: '{}'", query);
+        tracing::debug!("EXECUTOR: execute_query called with: '{}'", query);
         // Executing query
         
         // Strip SQL comments first to avoid parsing issues
@@ -483,9 +483,9 @@ impl QueryExecutor {
                                         
                                         // Debug enum cast
                                         if col_name == "casted_status" {
-                                            eprintln!("DEBUG: Processing casted_status column");
-                                            eprintln!("  Raw data: {data:?}");
-                                            eprintln!("  As string: {:?}", std::str::from_utf8(&data));
+                                            tracing::debug!("DEBUG: Processing casted_status column");
+                                            tracing::debug!("  Raw data: {data:?}");
+                                            tracing::debug!("  As string: {:?}", std::str::from_utf8(&data));
                                         }
                                         
                                         // Check for boolean columns
@@ -1010,12 +1010,12 @@ impl QueryExecutor {
             }
         
         // Check if this is a catalog query first
-        println!("EXECUTOR: About to call catalog interceptor with query: '{}'", query);
+        tracing::debug!("EXECUTOR: About to call catalog interceptor with query: '{}'", query);
         let response = if let Some(catalog_result) = crate::catalog::CatalogInterceptor::intercept_query(query, db.clone(), Some(session.clone())).await {
             info!("Query intercepted by catalog handler");
-            println!("EXECUTOR: Got catalog result, about to unwrap");
+            tracing::debug!("EXECUTOR: Got catalog result, about to unwrap");
             let unwrapped = catalog_result?;
-            println!("EXECUTOR: Unwrapped catalog result, columns: {}, rows: {}", unwrapped.columns.len(), unwrapped.rows.len());
+            tracing::debug!("EXECUTOR: Unwrapped catalog result, columns: {}, rows: {}", unwrapped.columns.len(), unwrapped.rows.len());
             unwrapped
         } else {
             // Route query through query router if available

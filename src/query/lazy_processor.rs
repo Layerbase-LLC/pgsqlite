@@ -208,8 +208,8 @@ impl<'a> LazyQueryProcessor<'a> {
         if self.needs_cast_translation {
             // Debug enum cast issue
             if current_query.contains("casted_status") {
-                eprintln!("DEBUG LazyQueryProcessor: Processing cast translation");
-                eprintln!("  Current query: {current_query}");
+                tracing::debug!("DEBUG LazyQueryProcessor: Processing cast translation");
+                tracing::debug!("  Current query: {current_query}");
             }
             
             // Check translation cache first
@@ -234,7 +234,7 @@ impl<'a> LazyQueryProcessor<'a> {
             
             // Debug enum cast issue
             if self.original_query.contains("casted_status") {
-                eprintln!("  After cast translation: {current_query}");
+                tracing::debug!("  After cast translation: {current_query}");
             }
         }
         
@@ -247,7 +247,8 @@ impl<'a> LazyQueryProcessor<'a> {
                     current_query = Cow::Owned(translated);
                 }
                 Err(e) => {
-                    tracing::warn!("Failed to translate regex operators: {}", e);
+                    tracing::warn!("Failed to translate regex operators (details at debug level)");
+                    tracing::debug!("Failed to translate regex operators: {}", e);
                     // Continue with original query
                 }
             }
@@ -264,7 +265,8 @@ impl<'a> LazyQueryProcessor<'a> {
                     }
                 }
                 Err(e) => {
-                    tracing::warn!("Failed to translate array operators: {}", e);
+                    tracing::warn!("Failed to translate array operators (details at debug level)");
+                    tracing::debug!("Failed to translate array operators: {}", e);
                     // Continue with original query
                 }
             }
@@ -322,7 +324,8 @@ impl<'a> LazyQueryProcessor<'a> {
                             }
                         }
                         Err(e) => {
-                            tracing::warn!("Failed to rewrite query for decimal: {}", e);
+                            tracing::warn!("Failed to rewrite query for decimal (details at debug level)");
+                            tracing::debug!("Failed to rewrite query for decimal: {}", e);
                             // Continue with original query
                         }
                     }
@@ -338,7 +341,8 @@ impl<'a> LazyQueryProcessor<'a> {
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("Failed to rewrite SELECT query for decimal: {}", e);
+                        tracing::warn!("Failed to rewrite SELECT query for decimal (details at debug level)");
+                        tracing::debug!("Failed to rewrite SELECT query for decimal: {}", e);
                         // Continue with original query
                     }
                 }

@@ -205,7 +205,7 @@ async fn benchmark_batch_operations() {
     for i in 0..OPERATIONS {
         conn.execute(
             "UPDATE batch_ops_test SET value = ?1 WHERE id = ?2",
-            rusqlite::params![i * 30, i],
+            rusqlite::params![(i * 30) as i64, i as i64],
         ).unwrap();
     }
     let sqlite_update_time = start.elapsed();

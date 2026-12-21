@@ -18,7 +18,7 @@ bytes = "1.9.0"
 postgres-protocol = "0.6.8"
 
 # SQLite
-rusqlite = { version = "0.36.0", features = ["bundled", "uuid", "serde_json", "functions", "collation", "vtab", "column_decltype"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "uuid", "serde_json", "functions", "collation", "vtab", "column_decltype"] }
 
 # SQL parsing
 sqlparser = { version = "0.57.0", features = ["serde"] }
