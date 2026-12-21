@@ -1,0 +1,42 @@
+name: C-977 branch build (temporary)
+# Temporary: ci.yml only runs on PRs into main, so this builds and tests the
+# fix/c977 branch and uploads a linux-amd64 binary for the staging check.
+# Removed before the PR is marked ready.
+on:
+  push:
+    branches: [ "fix/c977-no-statement-logging" ]
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: c977-branch
+      - name: Install PostgreSQL client and bc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client bc
+      - name: Build release
+        run: cargo build --release
+      - name: Unit tests
+        run: cargo test --release --lib
+      - name: Integration tests (TCP without SSL)
+        run: |
+          chmod +x tests/runner/run_ssl_tests.sh
+          ./tests/runner/run_ssl_tests.sh --mode tcp-no-ssl
+      - name: Integration tests (Unix socket)
+        run: ./tests/runner/run_ssl_tests.sh --mode unix-socket
+      - name: Package binary
+        run: |
+          strip target/release/pgsqlite
+          tar czf pgsqlite-linux-amd64.tar.gz -C target/release pgsqlite
+          sha256sum pgsqlite-linux-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgsqlite-linux-amd64
+          path: pgsqlite-linux-amd64.tar.gz
+          retention-days: 3
