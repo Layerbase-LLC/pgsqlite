@@ -183,7 +183,8 @@ async fn main() -> Result<()> {
                         let tls_acceptor = tls_acceptor.clone();
                         tokio::spawn(async move {
                             if let Err(e) = handle_tcp_connection(stream, addr, db_handler, tls_acceptor).await {
-                                error!("TCP connection error from {}: {}", addr, e);
+                                error!("TCP connection error from {}: {}", addr, pgsqlite::anyhow_error_log_safe(&e));
+                                debug!("TCP connection error detail: {}", e);
                             }
                         });
                     }
@@ -196,7 +197,8 @@ async fn main() -> Result<()> {
                         let db_handler = db_handler.clone();
                         tokio::spawn(async move {
                             if let Err(e) = handle_unix_connection(stream, db_handler).await {
-                                error!("Unix socket connection error: {}", e);
+                                error!("Unix socket connection error: {}", pgsqlite::anyhow_error_log_safe(&e));
+                                debug!("Unix socket connection error detail: {}", e);
                             }
                         });
                     }
@@ -218,7 +220,8 @@ async fn main() -> Result<()> {
                     let tls_acceptor = tls_acceptor.clone();
                     tokio::spawn(async move {
                         if let Err(e) = handle_tcp_connection(stream, addr, db_handler, tls_acceptor).await {
-                            error!("TCP connection error from {}: {}", addr, e);
+                            error!("TCP connection error from {}: {}", addr, pgsqlite::anyhow_error_log_safe(&e));
+                            debug!("TCP connection error detail: {}", e);
                         }
                     });
                 }
@@ -346,7 +349,8 @@ where
     let startup = match framed.next().await {
         Some(Ok(FrontendMessage::StartupMessage(msg))) => msg,
         Some(Ok(other)) => {
-            error!("Expected startup message, got {:?}", other);
+            error!("Expected startup message, got another message type");
+            debug!("Expected startup message, got {:?}", other);
             return Err(anyhow::anyhow!("Protocol error: expected startup message"));
         }
         Some(Err(e)) => return Err(e.into()),
@@ -453,7 +457,8 @@ where
                         // Query executed successfully
                     }
                     Err(e) => {
-                        error!("Query execution error: {}", e);
+                        error!("Query execution error: {}", e.log_safe());
+                        debug!("Query execution error detail: {}", e);
                         
                         // If we're in a transaction, mark it as failed
                         // Let SQLAlchemy handle its own rollback to avoid double-rollback issues
@@ -510,7 +515,8 @@ where
                 {
                     Ok(()) => {}
                     Err(e) => {
-                        error!("Parse error: {}", e);
+                        error!("Parse error: {}", e.log_safe());
+                        debug!("Parse error detail: {}", e);
                         let err = ErrorResponse::new(
                             "ERROR".to_string(),
                             "42000".to_string(),
@@ -545,7 +551,8 @@ where
                 {
                     Ok(()) => {}
                     Err(e) => {
-                        error!("Bind error: {}", e);
+                        error!("Bind error: {}", e.log_safe());
+                        debug!("Bind error detail: {}", e);
                         let err = ErrorResponse::new(
                             "ERROR".to_string(),
                             "42000".to_string(),
@@ -573,7 +580,8 @@ where
                 {
                     Ok(()) => {}
                     Err(e) => {
-                        error!("Execute error: {}", e);
+                        error!("Execute error: {}", e.log_safe());
+                        debug!("Execute error detail: {}", e);
                         let err = ErrorResponse::new(
                             "ERROR".to_string(),
                             "42000".to_string(),
@@ -593,7 +601,8 @@ where
                 {
                     Ok(()) => {}
                     Err(e) => {
-                        error!("Describe error: {}", e);
+                        error!("Describe error: {}", e.log_safe());
+                        debug!("Describe error detail: {}", e);
                         let err = ErrorResponse::new(
                             "ERROR".to_string(),
                             "42000".to_string(),
@@ -612,7 +621,8 @@ where
                 match ExtendedQueryHandler::handle_close(&mut framed, &session, typ, name).await {
                     Ok(()) => {}
                     Err(e) => {
-                        error!("Close error: {}", e);
+                        error!("Close error: {}", e.log_safe());
+                        debug!("Close error detail: {}", e);
                         let err = ErrorResponse::new(
                             "ERROR".to_string(),
                             "42000".to_string(),

@@ -28,7 +28,8 @@ pub fn process_query(
                 return Ok(translated);
             }
             Err(e) => {
-                tracing::warn!("Failed to translate CREATE TABLE in process_query: {}", e);
+                tracing::warn!("Failed to translate CREATE TABLE in process_query (details at debug level)");
+                tracing::debug!("Failed to translate CREATE TABLE in process_query: {}", e);
                 // Fall through to normal processing
             }
         }

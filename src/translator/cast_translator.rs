@@ -37,9 +37,9 @@ impl CastTranslator {
     pub fn translate_query(query: &str, conn: Option<&Connection>) -> String {
         let result = Self::translate_query_with_depth(query, conn, 0);
         if query.contains("::mood::text") || query.contains("::text") {
-            eprintln!("CastTranslator: Translating double cast query");
-            eprintln!("  Original: {query}");
-            eprintln!("  Result: {result}");
+            tracing::debug!("CastTranslator: Translating double cast query");
+            tracing::debug!("  Original: {query}");
+            tracing::debug!("  Result: {result}");
         }
         result
     }
@@ -339,29 +339,29 @@ impl CastTranslator {
             
             // Debug log for RETURNING issue
             if query.contains("RETURNING") {
-                eprintln!("DEBUG CastTranslator: Processing query with RETURNING");
-                eprintln!("  Original: {query}");
-                eprintln!("  Current result: {result}");
-                eprintln!("  Looking to replace '{original_cast}' with '{final_replacement}'");
+                tracing::debug!("DEBUG CastTranslator: Processing query with RETURNING");
+                tracing::debug!("  Original: {query}");
+                tracing::debug!("  Current result: {result}");
+                tracing::debug!("  Looking to replace '{original_cast}' with '{final_replacement}'");
             }
             
             // Find and replace the exact cast expression
             if let Some(pos) = result.find(&original_cast) {
                 if query.contains("RETURNING") {
-                    eprintln!("DEBUG: Found exact match at position {pos}");
-                    eprintln!("  Replacing '{original_cast}' with '{final_replacement}'");
+                    tracing::debug!("DEBUG: Found exact match at position {pos}");
+                    tracing::debug!("  Replacing '{original_cast}' with '{final_replacement}'");
                 }
                 result.replace_range(pos..pos + original_cast.len(), &final_replacement);
                 if query.contains("RETURNING") {
-                    eprintln!("  Result after replacement: {result}");
+                    tracing::debug!("  Result after replacement: {result}");
                 }
             } else {
                 // Fallback to the old method if exact match fails
                 if query.contains("RETURNING") {
-                    eprintln!("DEBUG: Fallback replacement");
-                    eprintln!("  expr_start: {expr_start}, cast_pos: {cast_pos}, type_end: {type_end}");
-                    eprintln!("  Replacing range {}..{}", expr_start, cast_pos + 2 + type_end);
-                    eprintln!("  Substring being replaced: '{}'", &result[expr_start..cast_pos + 2 + type_end]);
+                    tracing::debug!("DEBUG: Fallback replacement");
+                    tracing::debug!("  expr_start: {expr_start}, cast_pos: {cast_pos}, type_end: {type_end}");
+                    tracing::debug!("  Replacing range {}..{}", expr_start, cast_pos + 2 + type_end);
+                    tracing::debug!("  Substring being replaced: '{}'", &result[expr_start..cast_pos + 2 + type_end]);
                 }
                 result.replace_range(expr_start..cast_pos + 2 + type_end, &final_replacement);
             }
@@ -464,7 +464,7 @@ impl CastTranslator {
         
         // Debug for RETURNING issue
         if after.contains("RETURNING") {
-            eprintln!("DEBUG find_type_end: after = '{after}'");
+            tracing::debug!("DEBUG find_type_end: after = '{after}'");
         }
         
         // Check if this starts with a multi-word type pattern
@@ -511,7 +511,7 @@ impl CastTranslator {
                 // Make sure this is followed by a word boundary
                 if after.len() == len {
                     if after.contains("RETURNING") {
-                        eprintln!("DEBUG: Exact match for type '{type_name}', returning {len}");
+                        tracing::debug!("DEBUG: Exact match for type '{type_name}', returning {len}");
                     }
                     return len;
                 } else if let Some(next_char) = after.as_bytes().get(len) {
@@ -519,14 +519,14 @@ impl CastTranslator {
                     if *next_char == b'[' && after.len() > len + 1 && after.as_bytes().get(len + 1) == Some(&b']') {
                         // This is an array type like INTEGER[] - include the [] in the type name
                         if after.contains("RETURNING") {
-                            eprintln!("DEBUG: Array type '{}[]' detected, returning {}", type_name, len + 2);
+                            tracing::debug!("DEBUG: Array type '{}[]' detected, returning {}", type_name, len + 2);
                         }
                         return len + 2;
                     }
                     // Check if next character is not alphanumeric (word boundary)
                     else if !next_char.is_ascii_alphanumeric() && *next_char != b'_' {
                         if after.contains("RETURNING") {
-                            eprintln!("DEBUG: Type '{}' followed by non-alphanumeric '{}', returning {}", type_name, *next_char as char, len);
+                            tracing::debug!("DEBUG: Type '{}' followed by non-alphanumeric '{}', returning {}", type_name, *next_char as char, len);
                         }
                         return len;
                     }

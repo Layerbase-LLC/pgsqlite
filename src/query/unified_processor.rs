@@ -432,7 +432,8 @@ fn process_complex_query<'a>(
                 result = Cow::Owned(translated);
             }
             Err(e) => {
-                tracing::warn!("Failed to translate regex operators: {}", e);
+                tracing::warn!("Failed to translate regex operators (details at debug level)");
+                tracing::debug!("Failed to translate regex operators: {}", e);
             }
         }
     }
@@ -446,7 +447,8 @@ fn process_complex_query<'a>(
                 }
             }
             Err(e) => {
-                tracing::warn!("Failed to translate array operators: {}", e);
+                tracing::warn!("Failed to translate array operators (details at debug level)");
+                tracing::debug!("Failed to translate array operators: {}", e);
             }
         }
     }
@@ -493,7 +495,8 @@ fn process_complex_query<'a>(
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("Failed to rewrite query for decimal: {}", e);
+                        tracing::warn!("Failed to rewrite query for decimal (details at debug level)");
+                        tracing::debug!("Failed to rewrite query for decimal: {}", e);
                     }
                 }
             }
@@ -506,7 +509,8 @@ fn process_complex_query<'a>(
                     }
                 }
                 Err(e) => {
-                    tracing::warn!("Failed to rewrite SELECT query for decimal: {}", e);
+                    tracing::warn!("Failed to rewrite SELECT query for decimal (details at debug level)");
+                    tracing::debug!("Failed to rewrite SELECT query for decimal: {}", e);
                 }
             }
         }
