@@ -51,6 +51,11 @@ pub type DbRows = Vec<Vec<Option<Vec<u8>>>>;
 /// PostgreSQL session gets its own SQLite connection, matching PostgreSQL's
 /// behavior and ensuring full SQLAlchemy compatibility.
 pub struct DbHandler {
+    /// Idle connection held for the life of the server. SQLite checkpoints and
+    /// deletes the `-wal` file when the last connection closes; a file-level
+    /// backup copying the database at that moment would fail or miss the latest
+    /// commits. Session connections come and go, so this one keeps the WAL.
+    _anchor_connection: parking_lot::Mutex<rusqlite::Connection>,
     connection_manager: Arc<ConnectionManager>,
     schema_cache: Arc<SchemaCache>,
     string_validator: Arc<StringConstraintValidator>,
@@ -289,6 +294,10 @@ impl DbHandler {
         // Run migrations if needed
         Self::run_migrations_if_needed(temp_conn, db_path)?;
         
+        // The read attaches the connection to the WAL; an open alone does not.
+        let anchor_connection = Self::create_initial_connection(db_path, config)?;
+        anchor_connection.query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))?;
+        
         // Initialize optimization components
         let optimization_manager = Arc::new(OptimizationManager::new(true));
         let statement_cache_optimizer = Arc::new(StatementCacheOptimizer::new(200, optimization_manager));
@@ -302,6 +311,7 @@ impl DbHandler {
         // DbHandler initialized
         
         Ok(Self {
+            _anchor_connection: parking_lot::Mutex::new(anchor_connection),
             connection_manager,
             schema_cache: Arc::new(SchemaCache::new(config.schema_cache_ttl)),
             string_validator: Arc::new(StringConstraintValidator::new()),
@@ -2952,5 +2962,25 @@ mod tests {
 
         // Test string escaping
         assert!(handler.validate_sql_security("SELECT \"it\\\"s fine\" FROM users").is_ok());
+    }
+
+    #[test]
+    fn wal_survives_the_last_session_closing() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("t.db");
+        let config = Config { pragma_journal_mode: "WAL".to_string(), ..Config::load() };
+        let handler = DbHandler::new_with_config(db_path.to_str().unwrap(), &config).unwrap();
+
+        let session = Uuid::new_v4();
+        handler.connection_manager.create_connection(session).unwrap();
+        handler
+            .connection_manager
+            .execute_with_session(&session, |conn| conn.execute_batch("CREATE TABLE t(a); INSERT INTO t VALUES (1);"))
+            .unwrap();
+        handler.remove_session_connection(&session);
+
+        assert_eq!(handler.connection_manager.active_connections(), 0);
+        let wal = std::fs::metadata(dir.path().join("t.db-wal")).unwrap();
+        assert!(wal.len() > 0, "a file copy taken now must find the WAL");
     }
 }
