@@ -88,7 +88,7 @@ pgsqlite can be configured through:
 |--------|----------|---------------------|---------|-------------|
 | Journal Mode | `--pragma-journal-mode` | `PGSQLITE_JOURNAL_MODE` | `WAL` | SQLite journal mode (DELETE, TRUNCATE, PERSIST, MEMORY, WAL, OFF) |
 | Synchronous Mode | `--pragma-synchronous` | `PGSQLITE_SYNCHRONOUS` | `NORMAL` | SQLite synchronous mode (OFF, NORMAL, FULL, EXTRA) |
-| Cache Size | `--pragma-cache-size` | `PGSQLITE_CACHE_SIZE` | `-64000` | SQLite page cache size (negative = KB, positive = pages) |
+| Cache Size | `--pragma-cache-size` | `PGSQLITE_CACHE_SIZE` | `-8000` | SQLite page cache size per connection (negative = KB, positive = pages) |
 | MMap Size | `--pragma-mmap-size` | `PGSQLITE_MMAP_SIZE` | `268435456` | SQLite memory-mapped I/O size in bytes |
 
 ## Schema Migration
