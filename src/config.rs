@@ -133,7 +133,7 @@ pub struct Config {
     #[arg(long, default_value = "NORMAL", env = "PGSQLITE_SYNCHRONOUS", help = "SQLite synchronous mode (NORMAL, FULL, OFF)")]
     pub pragma_synchronous: String,
 
-    #[arg(long, default_value = "-64000", env = "PGSQLITE_CACHE_SIZE", help = "SQLite page cache size in KB (negative for KB, positive for pages)")]
+    #[arg(long, default_value = "-8000", env = "PGSQLITE_CACHE_SIZE", help = "SQLite page cache size per connection in KB (negative for KB, positive for pages)")]
     pub pragma_cache_size: i32,
 
     #[arg(long, default_value = "268435456", env = "PGSQLITE_MMAP_SIZE", help = "SQLite memory-mapped I/O size in bytes")]
